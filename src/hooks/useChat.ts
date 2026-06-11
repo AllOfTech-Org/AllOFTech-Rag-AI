@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
-import { cancelLead, confirmLead, deleteSession, sendMessageFallback } from '../api/chat';
+import emailjsBrowser from '@emailjs/browser';
+import { confirmLead, deleteSession, markLeadSubmitted, sendMessageFallback } from '../api/chat';
 import { extractSources, mergeSourcesWithResponse } from '../utils/sources';
-import type { ChatError, Message, Source } from '../types/chat';
+import type { ChatError, EmailJSPayload, Message, Source } from '../types/chat';
 
 const SESSION_KEY = 'alloftech_session_id';
 const MAX_CHARS = 2000;
@@ -16,6 +17,7 @@ export function useChat() {
   const [isLeadActionLoading, setIsLeadActionLoading] = useState(false);
   const [error, setError] = useState<ChatError | null>(null);
   const [input, setInput] = useState('');
+  const [inputHelper, setInputHelper] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const sessionId = useRef<string | null>(
@@ -73,6 +75,7 @@ export function useChat() {
     if (!trimmed || trimmed.length > MAX_CHARS || isStreaming) return;
 
     setError(null);
+    setInputHelper(null);
 
     const userMsg: Message = {
       id: generateId(),
@@ -110,6 +113,7 @@ export function useChat() {
       const { cleaned, sources: textSources } = extractSources(response.answer);
       const sources = mergeSourcesWithResponse(textSources, response.sources ?? []);
       const lead = response.lead?.confirmation_required ? response.lead : undefined;
+      const emailjs = lead ? response.emailjs ?? undefined : undefined;
 
       setMessages((prev) =>
         prev.map((m) =>
@@ -119,6 +123,7 @@ export function useChat() {
                 content: cleaned,
                 sources,
                 lead,
+                emailjs,
                 isStreaming: false,
               }
             : m
@@ -143,7 +148,7 @@ export function useChat() {
     const mergedSources = mergeSourcesWithResponse(textSources, sources);
 
     setMessages((prev) => [
-      ...prev.map((message) => ({ ...message, lead: undefined })),
+      ...prev.map((message) => ({ ...message, lead: undefined, emailjs: undefined })),
       {
         id: generateId(),
         role: 'assistant',
@@ -156,41 +161,68 @@ export function useChat() {
 
   const confirmLeadRequest = useCallback(async () => {
     const sid = sessionId.current;
-    if (!sid || isLeadActionLoading) return;
+    const leadMessage = [...messages].reverse().find(
+      (message) => message.lead?.confirmation_required === true
+    );
+
+    if (!sid || !leadMessage || isLeadActionLoading) return;
 
     setError(null);
     setIsLeadActionLoading(true);
 
     try {
-      const response = await confirmLead(sid);
-      storeSessionId(response.session_id);
-      appendAssistantResponse(response.answer, response.sources ?? []);
+      let emailjsPayload: EmailJSPayload | undefined = leadMessage.emailjs;
+
+      if (!emailjsPayload) {
+        const confirmResponse = await confirmLead(sid);
+        storeSessionId(confirmResponse.session_id);
+        emailjsPayload = confirmResponse.emailjs ?? undefined;
+      }
+
+      if (!emailjsPayload) {
+        throw new Error('missing_emailjs_payload');
+      }
+
+      await emailjsBrowser.send(
+        emailjsPayload.service_id,
+        emailjsPayload.template_id,
+        emailjsPayload.template_params,
+        { publicKey: emailjsPayload.public_key }
+      );
+
+      const submittedResponse = await markLeadSubmitted(sessionId.current ?? sid);
+      storeSessionId(submittedResponse.session_id);
+      appendAssistantResponse(submittedResponse.answer, submittedResponse.sources ?? []);
     } catch (err) {
-      const chatError = buildError(err);
-      if (chatError) setError(chatError);
+      const chatError = buildError(err) ?? {
+        type: 'unknown',
+        message: 'We could not send your request yet. Please try again.',
+      };
+
+      setError(
+        (err as Error).message === 'missing_emailjs_payload'
+          ? {
+              type: 'unknown',
+              message: 'The request is ready, but the email payload was missing. Please try again.',
+            }
+          : chatError
+      );
     } finally {
       setIsLeadActionLoading(false);
     }
-  }, [appendAssistantResponse, buildError, isLeadActionLoading, storeSessionId]);
+  }, [appendAssistantResponse, buildError, isLeadActionLoading, messages, storeSessionId]);
 
-  const editLeadDetails = useCallback(async () => {
-    const sid = sessionId.current;
-    if (!sid || isLeadActionLoading) return;
-
+  const editLeadDetails = useCallback(() => {
     setError(null);
-    setIsLeadActionLoading(true);
-
-    try {
-      const response = await cancelLead(sid);
-      storeSessionId(response.session_id);
-      appendAssistantResponse(response.answer, response.sources ?? []);
-    } catch (err) {
-      const chatError = buildError(err);
-      if (chatError) setError(chatError);
-    } finally {
-      setIsLeadActionLoading(false);
-    }
-  }, [appendAssistantResponse, buildError, isLeadActionLoading, storeSessionId]);
+    setInputHelper('Tell me what you want to change before we send it.');
+    setMessages((prev) =>
+      prev.map((message) => ({
+        ...message,
+        lead: undefined,
+        emailjs: undefined,
+      }))
+    );
+  }, []);
 
   const newChat = useCallback(async () => {
     stopStreaming();
@@ -207,6 +239,7 @@ export function useChat() {
     setMessages([]);
     setError(null);
     setInput('');
+    setInputHelper(null);
   }, [stopStreaming]);
 
   const retryLast = useCallback(() => {
@@ -223,6 +256,7 @@ export function useChat() {
     isLeadActionLoading,
     error,
     input,
+    inputHelper,
     setInput,
     sendMessage,
     stopStreaming,

@@ -63,11 +63,8 @@ export function LeadConfirmationCard({
 
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-white">
-              Confirm Your Service Request
+              Send this request to AllOfTech?
             </h3>
-            <p className="mt-1 text-xs leading-relaxed text-slate-400">
-              Review the details below. AllOfTech will receive this request only after you confirm.
-            </p>
           </div>
         </div>
       </div>
@@ -100,6 +97,12 @@ export function LeadConfirmationCard({
         })}
       </div>
 
+      <div className="px-4 pb-4">
+        <p className="rounded-xl border border-indigo-500/15 bg-indigo-500/5 px-3 py-2.5 text-xs leading-relaxed text-slate-300">
+          Please review the details above. Should we send this request to the AllOfTech team so they can contact you?
+        </p>
+      </div>
+
       <div className="flex flex-col-reverse gap-2 border-t border-white/5 px-4 py-3 sm:flex-row sm:justify-end">
         <button
           type="button"
@@ -124,7 +127,7 @@ export function LeadConfirmationCard({
             boxShadow: '0 8px 24px rgba(99,102,241,0.28)',
           }}
         >
-          {isLoading ? 'Sending...' : 'Send request to AllOfTech'}
+          {isLoading ? 'Sending request...' : 'Send request to AllOfTech'}
         </button>
       </div>
     </motion.div>

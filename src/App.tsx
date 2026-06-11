@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { AnimatedCanvas } from './components/AnimatedCanvas';
 import { BackgroundOrbs } from './components/BackgroundOrbs';
@@ -9,12 +9,14 @@ import { useApiHealth } from './hooks/useApiHealth';
 
 export default function App() {
   const { status: apiStatus } = useApiHealth();
+  const [inputFocusSignal, setInputFocusSignal] = useState(0);
   const {
     messages,
     isStreaming,
     isLeadActionLoading,
     error,
     input,
+    inputHelper,
     setInput,
     sendMessage,
     stopStreaming,
@@ -39,6 +41,11 @@ export default function App() {
     },
     [sendMessage]
   );
+
+  const handleEditLead = useCallback(() => {
+    editLeadDetails();
+    setInputFocusSignal((current) => current + 1);
+  }, [editLeadDetails]);
 
   const apiOffline = apiStatus === 'offline';
 
@@ -92,12 +99,14 @@ export default function App() {
             isStreaming={isStreaming}
             error={error}
             input={input}
+            inputHelper={inputHelper}
+            inputFocusSignal={inputFocusSignal}
             onInputChange={setInput}
             onSend={handleSend}
             onStop={stopStreaming}
             onSelectPrompt={handleSelectPrompt}
             onConfirmLead={confirmLeadRequest}
-            onEditLead={editLeadDetails}
+            onEditLead={handleEditLead}
             isLeadActionLoading={isLeadActionLoading}
             onDismissError={clearError}
             onRetry={retryLast}

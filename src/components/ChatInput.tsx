@@ -10,6 +10,8 @@ interface ChatInputProps {
   onStop: () => void;
   isStreaming: boolean;
   disabled?: boolean;
+  helperText?: string | null;
+  focusSignal?: number;
 }
 
 export function ChatInput({
@@ -19,6 +21,8 @@ export function ChatInput({
   onStop,
   isStreaming,
   disabled = false,
+  helperText,
+  focusSignal = 0,
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const charCount = value.length;
@@ -31,6 +35,11 @@ export function ChatInput({
     ta.style.height = 'auto';
     ta.style.height = `${Math.min(ta.scrollHeight, 180)}px`;
   }, [value]);
+
+  useEffect(() => {
+    if (focusSignal === 0 || disabled) return;
+    textareaRef.current?.focus();
+  }, [disabled, focusSignal]);
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -118,8 +127,12 @@ export function ChatInput({
                 {charCount > 0 ? `${charCount} / ${MAX_CHARS}` : ''}
               </span>
               {charCount === 0 && !disabled && (
-                <span className="text-[11px] text-slate-700 hidden md:inline select-none">
-                  Enter to send · Shift+Enter for newline
+                <span
+                  className={`text-[11px] select-none ${
+                    helperText ? 'text-indigo-300' : 'hidden text-slate-700 md:inline'
+                  }`}
+                >
+                  {helperText ?? 'Enter to send · Shift+Enter for newline'}
                 </span>
               )}
               {isOverLimit && (

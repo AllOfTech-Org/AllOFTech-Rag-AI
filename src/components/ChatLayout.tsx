@@ -8,6 +8,8 @@ interface ChatLayoutProps {
   isStreaming: boolean;
   error: ChatError | null;
   input: string;
+  inputHelper?: string | null;
+  inputFocusSignal?: number;
   onInputChange: (value: string) => void;
   onSend: () => void;
   onStop: () => void;
@@ -25,6 +27,8 @@ export function ChatLayout({
   isStreaming,
   error,
   input,
+  inputHelper,
+  inputFocusSignal,
   onInputChange,
   onSend,
   onStop,
@@ -59,6 +63,8 @@ export function ChatLayout({
         onStop={onStop}
         isStreaming={isStreaming}
         disabled={apiOffline}
+        helperText={inputHelper}
+        focusSignal={inputFocusSignal}
       />
     </div>
   );
